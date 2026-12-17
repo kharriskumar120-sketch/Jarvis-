@@ -1,0 +1,84 @@
+name: Jarvis DeX Lifetime Sync & Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Jarvis DeX Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build Vite Web Workspace
+        run: npm run build
+
+      - name: Install Capacitor & Sync Android Project
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Inject Native MediaRouter Plugin & Permissions
+        run: |
+          APP_JAVA_DIR="android/app/src/main/java/com/harriskumar/jarvis/dex"
+          mkdir -p "$APP_JAVA_DIR"
+          cp android-native/JarvisMediaRouterPlugin.kt "$APP_JAVA_DIR/JarvisMediaRouterPlugin.kt"
+          cp android-native/MainActivity.kt "$APP_JAVA_DIR/MainActivity.kt"
+
+          BUILD_GRADLE="android/app/build.gradle"
+          if ! grep -q "androidx.mediarouter:mediarouter" "$BUILD_GRADLE"; then
+            sed -i '/dependencies {/a \    implementation "androidx.mediarouter:mediarouter:1.7.0"' "$BUILD_GRADLE"
+          fi
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "CHANGE_WIFI_MULTICAST_STATE" "$MANIFEST"; then
+            sed -i '/<application/i \    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />' "$MANIFEST"
+          fi
+
+      - name: Compile Debug APK via Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Jarvis DeX APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-dex-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

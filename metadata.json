@@ -1,0 +1,6 @@
+{
+  "name": "Kural — Bilingual Tamil & English AI Assistant",
+  "description": "Bilingual Tamil and English AI assistant grounded with Google Search, Google Maps, live voice conversations, speech translation, text-to-speech, semantic search, and Google Workspace tools.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
